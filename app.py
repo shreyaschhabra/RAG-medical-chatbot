@@ -78,8 +78,8 @@ with st.sidebar:
     st.title("MediBot")
     st.caption("RAG-powered medical Q&A")
     st.divider()
-    st.markdown("**Knowledge Base**  \nGale Encyclopedia of Medicine (2nd ed.)")
-    st.markdown(f"**Model**  \n`{REPO_ID}`")
+    st.markdown("**Knowledge Base**  \nGale Encyclopedia of Medicine (2nd ed.), Volume 2: topics C to F")
+    st.markdown(f"**Model**  \n`{REPO_ID}`, with automatic fallbacks")
     st.markdown("**Retrieval**  \nHybrid BM25 + FAISS + Cross-Encoder Reranking")
     st.divider()
 
@@ -116,7 +116,10 @@ retriever, reranker = load_resources()
 # ── Main panel ────────────────────────────────────────────────────────────────
 
 st.title("🩺 MediBot")
-st.caption("Ask anything from the Gale Encyclopedia of Medicine. Every answer includes page-level citations.")
+st.caption(
+    "Ask about topics from C to F in the Gale Encyclopedia of Medicine, such as diabetes, cirrhosis, epilepsy, "
+    "endometriosis or fibromyalgia. Every answer includes page-level citations."
+)
 
 # Render existing conversation
 for i, msg in enumerate(st.session_state.messages):
@@ -145,6 +148,7 @@ if user_input := st.chat_input("Ask a medical question…"):
         try:
             response = st.write_stream(stream_response(user_input, st.session_state.history, docs))
             answered = True
+            st.caption(f"Answered by {st.session_state.get('answered_by', REPO_ID)}")
         except LLMUnavailable as error:
             response = "The language model is unavailable right now. The most relevant encyclopedia pages are below."
             answered = False

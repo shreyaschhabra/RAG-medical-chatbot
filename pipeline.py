@@ -124,6 +124,7 @@ def stream_response(query: str, history: list, docs: list):
             if started:  # part of an answer is on screen: do not restart with another model
                 yield "\n\n*The answer was cut short. Please ask again.*"
         if started:
+            st.session_state["answered_by"] = model
             return
     raise LLMUnavailable(", ".join(reasons))
 

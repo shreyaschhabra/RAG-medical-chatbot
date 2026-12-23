@@ -1,6 +1,6 @@
 # MyMedic — RAG Medical Chatbot
 
-An end-to-end Retrieval-Augmented Generation (RAG) chatbot that answers medical questions by grounding every response in the *Gale Encyclopedia of Medicine (2nd Edition)*. Answers never go beyond the source material; every response includes expandable page-level citations.
+An end-to-end Retrieval-Augmented Generation (RAG) chatbot that answers medical questions by grounding every response in the *Gale Encyclopedia of Medicine (2nd Edition)*, Volume 2, which covers topics from C to F. Answers never go beyond the source material; every response includes expandable page-level citations.
 
 **Live demo:** [Streamlit Community Cloud](https://mymedic.streamlit.app/) 
 
@@ -192,7 +192,7 @@ Results are printed to console and saved to `eval_results.json`.
 
 ## Knowledge Base
 
-**Source:** Gale Encyclopedia of Medicine, 2nd Edition  
+**Source:** Gale Encyclopedia of Medicine, 2nd Edition, Volume 2 (C to F)  
 **Coverage:** Diseases, conditions, symptoms, diagnostics, treatments, and procedures  
 **Index stats:** ~12 MB PDF → ~3,000 chunks (500 chars, 50 overlap) → 384-dim FAISS flat index
 
