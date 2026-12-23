@@ -9,16 +9,16 @@ from datetime import datetime
 
 import streamlit as st
 from dotenv import load_dotenv
+from huggingface_hub import InferenceClient
 from langchain.retrievers import EnsembleRetriever
 from langchain_community.retrievers import BM25Retriever
 from langchain_community.vectorstores import FAISS
-from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_huggingface import ChatHuggingFace, HuggingFaceEmbeddings, HuggingFaceEndpoint
+from langchain_huggingface import HuggingFaceEmbeddings
 from sentence_transformers import CrossEncoder
 
 from config import (
     DB_PATH, EMBED_MODEL, FALLBACK_REPO_IDS, FETCH_K, MAX_TOKENS,
-    RERANK_MODEL, REPO_ID, TEMPERATURE, TOP_K,
+    RERANK_MODEL, REPO_ID, ROUTER_URL, TEMPERATURE, TOP_K,
 )
 from ingest import build_vectorstore
 
@@ -46,17 +46,9 @@ class LLMUnavailable(Exception):
 
 
 @st.cache_resource(show_spinner=False)
-def get_llm(repo_id: str):
-    """Chat model for one Hugging Face repo id. Cached for the session lifetime."""
-    endpoint = HuggingFaceEndpoint(
-        repo_id=repo_id,
-        temperature=TEMPERATURE,
-        max_new_tokens=MAX_TOKENS,
-        huggingfacehub_api_token=_hf_token(),
-        streaming=True,
-        task="text-generation",
-    )
-    return ChatHuggingFace(llm=endpoint)
+def get_client() -> InferenceClient:
+    """Client for Hugging Face's router, which picks a live provider for each model."""
+    return InferenceClient(base_url=ROUTER_URL, api_key=_hf_token(), timeout=60)
 
 
 @st.cache_resource(show_spinner="Loading knowledge base and models — first run takes ~60 s…")
@@ -103,14 +95,19 @@ def stream_response(query: str, history: list, docs: list):
     if hist_str:
         system += f"\n\nConversation so far:\n{hist_str}"
 
-    messages = [SystemMessage(content=system), HumanMessage(content=query)]
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": query}]
     for repo_id in [REPO_ID, *FALLBACK_REPO_IDS]:
         started = False
         try:
-            for chunk in get_llm(repo_id).stream(messages):
-                if chunk.content:
+            chunks = get_client().chat.completions.create(
+                model=repo_id, messages=messages, stream=True,
+                temperature=TEMPERATURE, max_tokens=MAX_TOKENS,
+            )
+            for chunk in chunks:
+                text = chunk.choices[0].delta.content if chunk.choices else None
+                if text:
                     started = True
-                    yield chunk.content
+                    yield text
         except Exception:
             logger.exception("Model %s failed", repo_id)
             if started:  # part of an answer is on screen: do not restart with another model

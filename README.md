@@ -38,7 +38,7 @@ User Query
     |-- Context + Chat History --> System Prompt
     |
     v
-[ChatHuggingFace — Qwen3-30B-A3B-Instruct (Streaming)]
+[Hugging Face router — Qwen3-30B-A3B-Instruct (Streaming)]
     |
     v
 Answer + Source Citations
