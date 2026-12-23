@@ -3,6 +3,7 @@
 Import this module from app.py. All ML/LLM logic lives here; no UI code.
 """
 import csv
+import logging
 import os
 from datetime import datetime
 
@@ -16,12 +17,14 @@ from langchain_huggingface import ChatHuggingFace, HuggingFaceEmbeddings, Huggin
 from sentence_transformers import CrossEncoder
 
 from config import (
-    DB_PATH, EMBED_MODEL, FETCH_K, MAX_TOKENS,
+    DB_PATH, EMBED_MODEL, FALLBACK_REPO_IDS, FETCH_K, MAX_TOKENS,
     RERANK_MODEL, REPO_ID, TEMPERATURE, TOP_K,
 )
 from ingest import build_vectorstore
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 _SYSTEM = (
     "You are MediBot, a medical Q&A assistant. "
@@ -38,9 +41,27 @@ def _hf_token() -> str:
         return os.environ.get("HF_TOKEN", "")
 
 
+class LLMUnavailable(Exception):
+    """No configured model could answer."""
+
+
+@st.cache_resource(show_spinner=False)
+def get_llm(repo_id: str):
+    """Chat model for one Hugging Face repo id. Cached for the session lifetime."""
+    endpoint = HuggingFaceEndpoint(
+        repo_id=repo_id,
+        temperature=TEMPERATURE,
+        max_new_tokens=MAX_TOKENS,
+        huggingfacehub_api_token=_hf_token(),
+        streaming=True,
+        task="text-generation",
+    )
+    return ChatHuggingFace(llm=endpoint)
+
+
 @st.cache_resource(show_spinner="Loading knowledge base and models — first run takes ~60 s…")
 def load_resources():
-    """Load (or build) FAISS, BM25, cross-encoder, and LLM. Cached for the session lifetime."""
+    """Load (or build) FAISS, BM25 and the cross-encoder. Cached for the session lifetime."""
     if not os.path.exists(f"{DB_PATH}/index.faiss"):
         build_vectorstore()
 
@@ -59,17 +80,7 @@ def load_resources():
 
     reranker = CrossEncoder(RERANK_MODEL)
 
-    endpoint = HuggingFaceEndpoint(
-        repo_id=REPO_ID,
-        temperature=TEMPERATURE,
-        max_new_tokens=MAX_TOKENS,
-        huggingfacehub_api_token=_hf_token(),
-        streaming=True,
-        task="text-generation",
-    )
-    llm = ChatHuggingFace(llm=endpoint)
-
-    return retriever, reranker, llm
+    return retriever, reranker
 
 
 def retrieve_docs(query: str, retriever, reranker) -> list:
@@ -81,8 +92,11 @@ def retrieve_docs(query: str, retriever, reranker) -> list:
     return [doc for _, doc in ranked[:TOP_K]]
 
 
-def stream_response(query: str, history: list, docs: list, llm):
-    """Yield response tokens one by one, with the last 3 conversation turns as context."""
+def stream_response(query: str, history: list, docs: list):
+    """Yield response tokens one by one, with the last 3 conversation turns as context.
+
+    Models are tried in order until one answers. Raises LLMUnavailable if none does.
+    """
     context  = "\n\n---\n\n".join(d.page_content for d in docs)
     hist_str = "\n".join(f"Human: {q}\nAssistant: {a}" for q, a in history[-3:])
     system   = _SYSTEM.format(context=context)
@@ -90,12 +104,20 @@ def stream_response(query: str, history: list, docs: list, llm):
         system += f"\n\nConversation so far:\n{hist_str}"
 
     messages = [SystemMessage(content=system), HumanMessage(content=query)]
-    try:
-        for chunk in llm.stream(messages):
-            if chunk.content:
-                yield chunk.content
-    except Exception:
-        yield llm.invoke(messages).content
+    for repo_id in [REPO_ID, *FALLBACK_REPO_IDS]:
+        started = False
+        try:
+            for chunk in get_llm(repo_id).stream(messages):
+                if chunk.content:
+                    started = True
+                    yield chunk.content
+        except Exception:
+            logger.exception("Model %s failed", repo_id)
+            if started:  # part of an answer is on screen: do not restart with another model
+                yield "\n\n*The answer was cut short. Please ask again.*"
+        if started:
+            return
+    raise LLMUnavailable
 
 
 def log_feedback(question: str, answer: str, rating: str) -> None:

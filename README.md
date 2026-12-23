@@ -38,7 +38,7 @@ User Query
     |-- Context + Chat History --> System Prompt
     |
     v
-[ChatHuggingFace — Qwen2.5-7B-Instruct (Streaming)]
+[ChatHuggingFace — Qwen3-30B-A3B-Instruct (Streaming)]
     |
     v
 Answer + Source Citations
@@ -57,7 +57,7 @@ data/*.pdf --> PyPDFLoader --> RecursiveCharacterTextSplitter (500/50)
 | Layer | Technology |
 |---|---|
 | UI | Streamlit |
-| LLM | Qwen/Qwen2.5-7B-Instruct (HuggingFace Inference Endpoint) |
+| LLM | Qwen/Qwen3-30B-A3B-Instruct-2507 (Hugging Face Inference Providers), with automatic fallback models |
 | Embeddings | sentence-transformers/all-MiniLM-L6-v2 (384-dim) |
 | Vector Store | FAISS (persistent, disk-backed) |
 | Sparse Retrieval | BM25 (rank-bm25) |
@@ -140,7 +140,8 @@ All parameters are in `config.py`:
 
 | Parameter | Default | Description |
 |---|---|---|
-| `REPO_ID` | `Qwen/Qwen2.5-7B-Instruct` | HuggingFace model |
+| `REPO_ID` | `Qwen/Qwen3-30B-A3B-Instruct-2507` | HuggingFace model |
+| `FALLBACK_REPO_IDS` | Qwen2.5-72B, Llama-3.1-8B | Tried in order if the main model fails |
 | `EMBED_MODEL` | `all-MiniLM-L6-v2` | Sentence embedding model |
 | `RERANK_MODEL` | `ms-marco-MiniLM-L-6-v2` | Cross-encoder for reranking |
 | `FETCH_K` | `8` | Candidate docs fetched before reranking |

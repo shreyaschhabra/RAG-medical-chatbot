@@ -9,7 +9,7 @@ import os
 import streamlit as st
 
 from config import REPO_ID
-from pipeline import load_resources, log_feedback, retrieve_docs, stream_response
+from pipeline import LLMUnavailable, load_resources, log_feedback, retrieve_docs, stream_response
 
 # ── Page config & CSS ─────────────────────────────────────────────────────────
 st.set_page_config(page_title="MediBot", page_icon="🩺", layout="wide")
@@ -110,7 +110,7 @@ if "history" not in st.session_state:
 
 # ── Load ML resources (cached) ────────────────────────────────────────────────
 
-retriever, reranker, llm = load_resources()
+retriever, reranker = load_resources()
 
 
 # ── Main panel ────────────────────────────────────────────────────────────────
@@ -142,7 +142,13 @@ if user_input := st.chat_input("Ask a medical question…"):
     docs = retrieve_docs(user_input, retriever, reranker)
 
     with st.chat_message("assistant", avatar="🩺"):
-        response = st.write_stream(stream_response(user_input, st.session_state.history, docs, llm))
+        try:
+            response = st.write_stream(stream_response(user_input, st.session_state.history, docs))
+            answered = True
+        except LLMUnavailable:
+            response = "The language model is unavailable right now. The most relevant encyclopedia pages are below."
+            answered = False
+            st.warning(response)
         sources  = [{"content": d.page_content, "metadata": d.metadata} for d in docs]
         with st.expander(f"📄 {len(sources)} source(s)"):
             render_sources(sources)
@@ -153,4 +159,5 @@ if user_input := st.chat_input("Ask a medical question…"):
         "sources": sources,
         "feedback": None,
     })
-    st.session_state.history.append((user_input, response))
+    if answered:
+        st.session_state.history.append((user_input, response))

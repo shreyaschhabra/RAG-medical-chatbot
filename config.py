@@ -1,4 +1,6 @@
-REPO_ID       = "Qwen/Qwen2.5-7B-Instruct"
+REPO_ID       = "Qwen/Qwen3-30B-A3B-Instruct-2507"
+# Tried in order if the main model is no longer hosted or fails before answering
+FALLBACK_REPO_IDS = ["Qwen/Qwen2.5-72B-Instruct", "meta-llama/Llama-3.1-8B-Instruct"]
 EMBED_MODEL   = "BAAI/bge-base-en-v1.5"       # retrieval-optimised; much stronger than MiniLM
 RERANK_MODEL  = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 DB_PATH       = "vectorstore/db_faiss"
