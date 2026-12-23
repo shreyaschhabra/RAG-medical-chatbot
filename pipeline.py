@@ -17,7 +17,7 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from sentence_transformers import CrossEncoder
 
 from config import (
-    DB_PATH, EMBED_MODEL, FALLBACK_REPO_IDS, FETCH_K, MAX_TOKENS,
+    DB_PATH, EMBED_MODEL, FALLBACK_REPO_IDS, FETCH_K, GEMINI_MODEL, GEMINI_URL, MAX_TOKENS,
     RERANK_MODEL, REPO_ID, ROUTER_URL, TEMPERATURE, TOP_K,
 )
 from ingest import build_vectorstore
@@ -34,11 +34,11 @@ _SYSTEM = (
 )
 
 
-def _hf_token() -> str:
+def _secret(name: str) -> str:
     try:
-        return st.secrets.get("HF_TOKEN") or os.environ.get("HF_TOKEN", "")
+        return st.secrets.get(name) or os.environ.get(name, "")
     except Exception:
-        return os.environ.get("HF_TOKEN", "")
+        return os.environ.get(name, "")
 
 
 class LLMUnavailable(Exception):
@@ -46,9 +46,17 @@ class LLMUnavailable(Exception):
 
 
 @st.cache_resource(show_spinner=False)
-def get_client() -> InferenceClient:
-    """Client for Hugging Face's router, which picks a live provider for each model."""
-    return InferenceClient(base_url=ROUTER_URL, api_key=_hf_token(), timeout=60)
+def get_client(url: str, secret_name: str) -> InferenceClient:
+    """Client for one OpenAI-compatible endpoint."""
+    return InferenceClient(base_url=url, api_key=_secret(secret_name), timeout=60)
+
+
+def _models() -> list:
+    """(model, url, secret name) in the order they are tried."""
+    models = [(m, ROUTER_URL, "HF_TOKEN") for m in [REPO_ID, *FALLBACK_REPO_IDS]]
+    if _secret("GEMINI_API_KEY"):
+        models.append((GEMINI_MODEL, GEMINI_URL, "GEMINI_API_KEY"))
+    return models
 
 
 @st.cache_resource(show_spinner="Loading knowledge base and models — first run takes ~60 s…")
@@ -97,11 +105,11 @@ def stream_response(query: str, history: list, docs: list):
 
     messages = [{"role": "system", "content": system}, {"role": "user", "content": query}]
     reasons = []
-    for repo_id in [REPO_ID, *FALLBACK_REPO_IDS]:
+    for model, url, secret_name in _models():
         started = False
         try:
-            chunks = get_client().chat.completions.create(
-                model=repo_id, messages=messages, stream=True,
+            chunks = get_client(url, secret_name).chat.completions.create(
+                model=model, messages=messages, stream=True,
                 temperature=TEMPERATURE, max_tokens=MAX_TOKENS,
             )
             for chunk in chunks:
@@ -110,7 +118,7 @@ def stream_response(query: str, history: list, docs: list):
                     started = True
                     yield text
         except Exception as error:
-            logger.exception("Model %s failed", repo_id)
+            logger.exception("Model %s failed", model)
             status = getattr(getattr(error, "response", None), "status_code", None)
             reasons.append(str(status or type(error).__name__))
             if started:  # part of an answer is on screen: do not restart with another model

@@ -142,6 +142,7 @@ All parameters are in `config.py`:
 |---|---|---|
 | `REPO_ID` | `Qwen/Qwen3-30B-A3B-Instruct-2507` | HuggingFace model |
 | `FALLBACK_REPO_IDS` | Qwen2.5-72B, Llama-3.1-8B | Tried in order if the main model fails |
+| `GEMINI_MODEL` | `gemini-3.1-flash-lite` | Last fallback, used only if the `GEMINI_API_KEY` secret is set |
 | `EMBED_MODEL` | `all-MiniLM-L6-v2` | Sentence embedding model |
 | `RERANK_MODEL` | `ms-marco-MiniLM-L-6-v2` | Cross-encoder for reranking |
 | `FETCH_K` | `8` | Candidate docs fetched before reranking |

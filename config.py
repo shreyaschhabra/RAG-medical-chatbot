@@ -4,6 +4,9 @@ FALLBACK_REPO_IDS = ["Qwen/Qwen2.5-72B-Instruct", "meta-llama/Llama-3.1-8B-Instr
 EMBED_MODEL   = "BAAI/bge-base-en-v1.5"       # retrieval-optimised; much stronger than MiniLM
 RERANK_MODEL  = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 ROUTER_URL    = "https://router.huggingface.co/v1"
+# Used last, and only when GEMINI_API_KEY is set (Gemini's OpenAI-compatible endpoint)
+GEMINI_URL    = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+GEMINI_MODEL  = "gemini-3.1-flash-lite"
 DB_PATH       = "vectorstore/db_faiss"
 DATA_PATH     = "data/"
 CHUNK_SIZE    = 1000                            # was 500 — preserves full medical sentences
