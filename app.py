@@ -145,10 +145,11 @@ if user_input := st.chat_input("Ask a medical question…"):
         try:
             response = st.write_stream(stream_response(user_input, st.session_state.history, docs))
             answered = True
-        except LLMUnavailable:
+        except LLMUnavailable as error:
             response = "The language model is unavailable right now. The most relevant encyclopedia pages are below."
             answered = False
             st.warning(response)
+            st.caption(f"Error code: {error}")
         sources  = [{"content": d.page_content, "metadata": d.metadata} for d in docs]
         with st.expander(f"📄 {len(sources)} source(s)"):
             render_sources(sources)

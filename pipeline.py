@@ -42,7 +42,7 @@ def _hf_token() -> str:
 
 
 class LLMUnavailable(Exception):
-    """No configured model could answer."""
+    """No configured model could answer. The message lists each model's HTTP status or error type."""
 
 
 @st.cache_resource(show_spinner=False)
@@ -96,6 +96,7 @@ def stream_response(query: str, history: list, docs: list):
         system += f"\n\nConversation so far:\n{hist_str}"
 
     messages = [{"role": "system", "content": system}, {"role": "user", "content": query}]
+    reasons = []
     for repo_id in [REPO_ID, *FALLBACK_REPO_IDS]:
         started = False
         try:
@@ -108,13 +109,15 @@ def stream_response(query: str, history: list, docs: list):
                 if text:
                     started = True
                     yield text
-        except Exception:
+        except Exception as error:
             logger.exception("Model %s failed", repo_id)
+            status = getattr(getattr(error, "response", None), "status_code", None)
+            reasons.append(str(status or type(error).__name__))
             if started:  # part of an answer is on screen: do not restart with another model
                 yield "\n\n*The answer was cut short. Please ask again.*"
         if started:
             return
-    raise LLMUnavailable
+    raise LLMUnavailable(", ".join(reasons))
 
 
 def log_feedback(question: str, answer: str, rating: str) -> None:
