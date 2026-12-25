@@ -11,8 +11,8 @@ An end-to-end Retrieval-Augmented Generation (RAG) chatbot that answers medical 
 | Feature | Implementation |
 |---|---|
 | Conversational memory | Last 3 turns injected into every prompt |
-| Hybrid retrieval | BM25 sparse + FAISS dense, score-fused (0.4 / 0.6) |
-| Cross-encoder reranking | `ms-marco-MiniLM-L-6-v2` reranks 8 candidates to top 3 |
+| Hybrid retrieval | BM25 sparse + FAISS dense, weighted reciprocal rank fusion (0.4 / 0.6) |
+| Cross-encoder reranking | `ms-marco-MiniLM-L-6-v2` reranks the fused candidates (15 per retriever) to top 5 |
 | Streaming responses | Token-by-token via `st.write_stream` |
 | Page-level citations | Expandable source cards with page numbers |
 | Feedback logging | Thumbs up/down per answer written to `feedback.csv` |
@@ -30,10 +30,10 @@ User Query
     v
 [Streamlit UI — app.py]
     |
-    |-- Hybrid Retrieval (BM25 + FAISS EnsembleRetriever, k=8)
+    |-- Hybrid Retrieval (BM25 + FAISS EnsembleRetriever, k=15 each)
     |       |
     |       v
-    |-- Cross-Encoder Reranking (top 3 of 8)
+    |-- Cross-Encoder Reranking (top 5)
     |
     |-- Context + Chat History --> System Prompt
     |
@@ -46,8 +46,8 @@ Answer + Source Citations
 
 **Ingestion pipeline** (`ingest.py`, run once):
 ```
-data/*.pdf --> PyPDFLoader --> RecursiveCharacterTextSplitter (500/50)
-           --> all-MiniLM-L6-v2 Embeddings --> FAISS.save_local()
+data/*.pdf --> PyPDFLoader --> RecursiveCharacterTextSplitter (1000/200)
+           --> bge-base-en-v1.5 Embeddings --> FAISS.save_local()
 ```
 
 ---
@@ -58,7 +58,7 @@ data/*.pdf --> PyPDFLoader --> RecursiveCharacterTextSplitter (500/50)
 |---|---|
 | UI | Streamlit |
 | LLM | Qwen/Qwen3-30B-A3B-Instruct-2507 (Hugging Face Inference Providers), with automatic fallback models |
-| Embeddings | sentence-transformers/all-MiniLM-L6-v2 (384-dim) |
+| Embeddings | BAAI/bge-base-en-v1.5 (768-dim) |
 | Vector Store | FAISS (persistent, disk-backed) |
 | Sparse Retrieval | BM25 (rank-bm25) |
 | Reranking | cross-encoder/ms-marco-MiniLM-L-6-v2 |
@@ -143,12 +143,12 @@ All parameters are in `config.py`:
 | `REPO_ID` | `Qwen/Qwen3-30B-A3B-Instruct-2507` | HuggingFace model |
 | `FALLBACK_REPO_IDS` | Qwen2.5-72B, Llama-3.1-8B | Tried in order if the main model fails |
 | `GEMINI_MODEL` | `gemini-3.1-flash-lite` | Last fallback, used only if the `GEMINI_API_KEY` secret is set |
-| `EMBED_MODEL` | `all-MiniLM-L6-v2` | Sentence embedding model |
+| `EMBED_MODEL` | `BAAI/bge-base-en-v1.5` | Sentence embedding model |
 | `RERANK_MODEL` | `ms-marco-MiniLM-L-6-v2` | Cross-encoder for reranking |
-| `FETCH_K` | `8` | Candidate docs fetched before reranking |
-| `TOP_K` | `3` | Final docs after reranking |
-| `CHUNK_SIZE` | `500` | Characters per text chunk |
-| `CHUNK_OVERLAP` | `50` | Overlap between adjacent chunks |
+| `FETCH_K` | `15` | Candidates fetched per retriever before reranking |
+| `TOP_K` | `5` | Final docs after reranking |
+| `CHUNK_SIZE` | `1000` | Characters per text chunk |
+| `CHUNK_OVERLAP` | `200` | Overlap between adjacent chunks |
 | `TEMPERATURE` | `0.4` | LLM sampling temperature |
 | `MAX_TOKENS` | `512` | Max new tokens per response |
 
@@ -171,7 +171,7 @@ Results are printed to console and saved to `eval_results.json`.
 | ROUGE-1 F1 | Unigram overlap between answer and ground truth |
 | ROUGE-2 F1 | Bigram overlap |
 | ROUGE-L F1 | Longest common subsequence F1 |
-| Context Recall | Word-level overlap between retrieved chunks and ground truth |
+| Context Recall | ROUGE-L recall of the ground truth in the retrieved chunks |
 | Avg Latency (s) | Mean end-to-end response time |
 | P50 / P95 Latency | Median and 95th-percentile response time |
 
@@ -194,7 +194,7 @@ Results are printed to console and saved to `eval_results.json`.
 
 **Source:** Gale Encyclopedia of Medicine, 2nd Edition, Volume 2 (C to F)  
 **Coverage:** Diseases, conditions, symptoms, diagnostics, treatments, and procedures  
-**Index stats:** ~12 MB PDF → ~3,000 chunks (500 chars, 50 overlap) → 384-dim FAISS flat index
+**Index stats:** ~12 MB PDF → 4,109 chunks (1,000 chars, 200 overlap) → 768-dim FAISS flat index
 
 ---
 
